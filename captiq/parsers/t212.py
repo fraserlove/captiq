@@ -20,15 +20,20 @@ def read_decimal(val: str, default: Decimal = Decimal('0.0')) -> Decimal:
     return Decimal(val) if val.strip() else default
 
 def read_money(row: Mapping[str, str], field: str) -> Money | None:
-    if amount := row.get(field, '').strip():
-        return Money(amount=amount, currency=row[f'Currency ({field})'])
-    return None
+    if not (amount := row.get(field, '').strip()):
+        return None
+
+    value, currency = Decimal(amount), row[f'Currency ({field})']
+    if currency == 'GBX':
+        value, currency = value / 100, 'GBP'
+
+    return Money(amount=value, currency=currency)
 
 class Trading212Parser:
 
     REQUIRED_FIELDS: Final = (
         'Action',
-        'Time',
+        'Time (UTC)',
         'ISIN',
         'Ticker',
         'Name',
@@ -153,13 +158,13 @@ class Trading212Parser:
                 if not (fn_name := self.PARSE_FUNCTIONS.get(tr_type)):
                     continue
 
-                timestamp = parse_timestamp(row['Time'])
+                timestamp = parse_timestamp(row['Time (UTC)'])
                 if not timestamp.tzinfo:
                     timestamp = timestamp.replace(tzinfo=timezone.utc)
 
-                    if total := read_money(row, 'Total'):
-                        fn = getattr(self, fn_name)
-                        fn(row, tr_type, timestamp, tr_id, total)
+                if total := read_money(row, 'Total'):
+                    fn = getattr(self, fn_name)
+                    fn(row, tr_type, timestamp, tr_id, total)
 
         return ParsingResult(self._orders, self._dividends, self._transfers, self._interest)
 
