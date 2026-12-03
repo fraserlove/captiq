@@ -110,6 +110,7 @@ class Trading212Parser:
     }
 
     IGNORED_FUNCTIONS: Final = {
+        'Transfer in': None,
         'Result adjustment': None,
         'Dividend adjustment': None,
         'Card debit': None,
