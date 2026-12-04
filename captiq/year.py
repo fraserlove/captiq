@@ -9,10 +9,6 @@ See: https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg51570
 MIN_TIMESTAMP = datetime(2008, 4, 6, tzinfo=timezone.utc)
 
 class TaxYear:
-    '''
-    Tax years are identified by the calendar year in which they end,
-    e.g. 2025 refers to the 2024/25 tax year (6 April 2024 - 5 April 2025).
-    '''
     START_MONTH = MIN_TIMESTAMP.month
     START_DAY = MIN_TIMESTAMP.day
     
