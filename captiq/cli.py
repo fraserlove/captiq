@@ -41,8 +41,8 @@ FilesArg = Annotated[list[Path], typer.Argument(
 )]
 
 TaxYearOpt = Annotated[int, typer.Option(
-    min=2008, max=TaxYear.current(),
-    metavar='TAX-YEAR', help='Filter by tax year.',
+    min=2009, max=TaxYear.current(),
+    metavar='TAX-YEAR', help='Filter by tax year, given as the year it ends (e.g. 2025 for 2024/25).',
     show_default=True,
 )]
 
