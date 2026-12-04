@@ -40,7 +40,7 @@ Use `captiq --help` or `captiq -h` to view available options and commands, or al
 
 The `capital-gains` command generates a capital gains report. Other commands are available to view share `holdings`, market `orders` (acquisitions and disposals), `dividends` paid out, `transfers` (cash deposits or withdrawals), and `interest` earned.
 
-Tax years are given by the year in which they end, so `--tax-year 2025` refers to the 2024/25 tax year (6 April 2024 to 5 April 2025). If no `--tax-year` argument is provided, the current tax year is used.
+Tax years are given by the year in which they end. If no `--tax-year` argument is provided, the current tax year is used.
 
 ## Example
 
