@@ -50,7 +50,9 @@ Suppose you have a CSV file `T212.csv` containing your Trading 212 account activ
 
 ## Additional Information
 
-Share sub-divisions and consolidations are supported and detected automatically via the [Yahoo Finance API](https://pypi.org/project/yfinance/), however spin-off events (de-mergers) are not currently supported.
+Share sub-divisions and consolidations are supported and detected automatically via the [Yahoo Finance API](https://pypi.org/project/yfinance/).
+
+Spin-off events (demergers) are supported and detected automatically for the demergers listed in [`captiq/data/demergers.yaml`](captiq/data/demergers.yaml). When you held the original (parent) shares on the ex-date, the demerged (child) shares are added to your holdings, and the base cost of the original shares is apportioned between the two holdings using the market values of both securities on the first day of dealing after the demerger, as described in [HMRC's Capital Gains Manual](https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg52700). Closing prices are fetched from Yahoo Finance and cached. Demergers that are not in the built-in list can be added to a user demergers file (see `--demergers` in `captiq --help`) using the same format. Set `cost_apportionment` to use a specific fraction of the base cost for the demerged shares instead, for example one published by the company.
 
 No special handling of accumulation shares in investment funds (where dividends or interest are automatically reinvested) is currently supported. This may result in different tax implications than what is reported.
 

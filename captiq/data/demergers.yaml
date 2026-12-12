@@ -1,0 +1,55 @@
+# Known demergers (spin-offs), used to automatically create the holding of the demerged (child) shares and to
+# apportion the base cost of the original (parent) shares between the two holdings.
+#
+# Fields:
+#   parent / child:      ISINs of the original and the demerged security.
+#   date:                ex-date of the distribution. Parent shares held at the close of the previous day receive
+#                        shares in the child.
+#   ratio:               'child:parent', e.g. '1:5' means one child share is received for every five parent shares.
+#   cost_apportionment:  (optional) fraction of the parent's base cost allocated to the child shares. When omitted,
+#                        it is calculated from the closing prices of both securities on the first day of dealing
+#                        after the demerger, as described in HMRC's Capital Gains Manual (CG52700).
+#
+# Additional demergers can be added in a user demergers file (see `captiq --help`), using the same format.
+
+- parent: US58933Y1055
+  parent_name: Merck & Co.
+  child: US68622V1061
+  child_name: Organon & Co.
+  date: 2021-06-03
+  ratio: '1:10'
+
+- parent: US4592001014
+  parent_name: International Business Machines
+  child: US50155Q1004
+  child_name: Kyndryl Holdings
+  date: 2021-11-04
+  ratio: '1:5'
+
+- parent: US3696043013
+  parent_name: General Electric
+  child: US36266G1076
+  child_name: GE HealthCare Technologies
+  date: 2023-01-04
+  ratio: '1:3'
+
+- parent: US2358511028
+  parent_name: Danaher
+  child: US92338C1036
+  child_name: Veralto
+  date: 2023-10-02
+  ratio: '1:3'
+
+- parent: US88579Y1010
+  parent_name: 3M
+  child: US83444M1018
+  child_name: Solventum
+  date: 2024-04-01
+  ratio: '1:4'
+
+- parent: US3696043013
+  parent_name: General Electric
+  child: US36828A1016
+  child_name: GE Vernova
+  date: 2024-04-02
+  ratio: '1:4'

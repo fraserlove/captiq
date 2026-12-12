@@ -60,7 +60,8 @@ def abort(message: str) -> None:
 def parse(input_paths: list[Path]) -> tuple[Transactions, TaxCalculator]:
     try:
         transactions = parse_files(input_paths)
-        tax_calculator = TaxCalculator(transactions, SecurityData(transactions, config.cache), FXData())
+        security_data = SecurityData(transactions, Path(config.cache), demergers_file=Path(config.demergers))
+        tax_calculator = TaxCalculator(transactions, security_data, FXData())
         return transactions, tax_calculator
     except CaptiqError as e:
         abort(str(e))
@@ -99,6 +100,7 @@ def version_callback(value: bool) -> None:
 def main_callback(
     strict: Annotated[bool, typer.Option(help='Abort if data integrity issues are found.')] = config.strict,
     cache: Annotated[Path, typer.Option(dir_okay=False, help='Cache file to store securities data.')] = config.cache,
+    demergers: Annotated[Path, typer.Option(dir_okay=False, help='File with additional demergers (spin-offs) to the built-in ones.')] = config.demergers,
     include_fx_fees: Annotated[bool, typer.Option(help='Include FX fees as an allowable cost.')] = config.include_fx_fees,
     verbose: Annotated[bool, typer.Option('--verbose', help='Enable additional logging.')] = False,
     quiet: Annotated[bool, typer.Option('--quiet', help='Disable all non-critical logging.')] = False,
@@ -109,6 +111,7 @@ def main_callback(
 
     config.strict = strict
     config.cache = cache
+    config.demergers = demergers
     config.include_fx_fees = include_fx_fees
     set_log_level(verbose, quiet)
 
