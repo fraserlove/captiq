@@ -327,9 +327,9 @@ class TaxCalculator:
         quantity = held * demerger.ratio * self._split_factor(demerger.child, demerger.date)
         self._demerger_acquisitions[demerger.child].append(DemergerAcquisition(demerger, quantity, cost))
 
-        logger.info(f'Demerger on {demerger.date}: {round(quantity, 6)} shares of '
-                    f'{self._security_name(demerger.child) or demerger.child} received for {round(held, 6)} shares of '
-                    f'{self._security_name(isin) or isin}, with an allocated base cost of {cost.round(2)}')
+        logger.debug(f'Demerger on {demerger.date}: {round(quantity, 6)} shares of '
+                     f'{self._security_name(demerger.child) or demerger.child} received for {round(held, 6)} shares of '
+                     f'{self._security_name(isin) or isin}, with an allocated base cost of {cost.round(2)}')
 
     def _exclude_unallowable_costs(self, orders: Sequence[Order]) -> Sequence[Order]:
         new_orders = []
