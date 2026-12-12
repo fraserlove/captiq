@@ -38,7 +38,7 @@ captiq [OPTIONS]... COMMAND [ARGS]... [FILES]...
 
 Use `captiq --help` or `captiq -h` to view available options and commands, or alternatively, `captiq COMMAND --help` or `captiq COMMAND -h` for command-specific information.
 
-The `capital-gains` command generates a capital gains report. Other commands are available to view share `holdings`, market `orders` (acquisitions and disposals), `dividends` paid out, `transfers` (cash deposits or withdrawals), and `interest` earned.
+The `capital-gains` command generates a capital gains report. Below the report, it shows the values to enter in the listed shares and securities boxes (23 to 27) of the SA108 form. Other commands are available to view share `holdings`, market `orders` (acquisitions and disposals), `dividends` paid out, `transfers` (cash deposits or withdrawals), and `interest` earned.
 
 Tax years are given by the year in which they end. If no `--tax-year` argument is provided, the current tax year is used.
 

@@ -225,6 +225,7 @@ def capital_gains_command(
 
     if table := tax_calculator.get_capital_gains_table(tax_year, ticker, gains_only, losses_only):
         output_table(table, 'capital_gains', tax_year, json_export, csv_export)
+        output_table(tax_calculator.get_sa108_table(tax_year), 'sa108', tax_year, json_export, csv_export)
     else:
         logger.info(f'No capital gains found')
 

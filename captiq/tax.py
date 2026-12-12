@@ -134,6 +134,21 @@ class TaxCalculator:
 
         return table
 
+    def get_sa108_table(self, tax_year: Year) -> Table:
+        cgs = self.capital_gains(tax_year)
+        zero = BASE_CURRENCY.zero
+        boxes = [
+            ('23', 'Number of disposals', str(len({(cg.disposal.date, cg.disposal.isin) for cg in cgs}))),
+            ('24', 'Disposal proceeds', sum((cg.disposal.gross_proceeds for cg in cgs), zero)),
+            ('25', 'Allowable costs (including purchase price)', sum((cg.cost for cg in cgs), zero)),
+            ('26', 'Gains in the year, before losses', sum((cg.gain for cg in cgs if cg.gain > zero), zero)),
+            ('27', 'Losses in the year', abs(sum((cg.gain for cg in cgs if cg.gain < zero), zero))),
+        ]
+        table = Table([Field('SA108 Box'), Field('Description'), Field('Value', Format.MONEY)])
+        for box in boxes:
+            table.add_row(list(box))
+        return table
+
     def get_holdings_table(self, ticker_filter: Ticker | None = None, show_gain: bool = False) -> Table:
         self._calculate_capital_gains()
 
