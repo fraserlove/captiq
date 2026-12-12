@@ -19,7 +19,7 @@ cd captiq
 pip install .
 ```
 
-Verify that `captiq` was installed successfully via `captiq --version`.
+Use `pip install -e . ` to install in editable mode. Verify that `captiq` was installed successfully via `captiq --version`.
 
 Shell completion is available for your shell and can be viewed with `captiq --show-completion` or installed with `captiq --install-completion`.
 
