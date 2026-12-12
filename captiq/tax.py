@@ -1,13 +1,11 @@
 from collections import defaultdict, namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import timedelta, date
+from datetime import timedelta, date, datetime, time, timezone
 from decimal import Decimal
 from dataclasses import dataclass
 from typing import TypeAlias
 import math
-import operator
-from functools import reduce
 
 from moneyed import Money
 
@@ -82,17 +80,6 @@ class Section104:
         self.quantity -= quantity
         self.cost -= cost
 
-@dataclass
-class DemergerAcquisition:
-    """Shares received in a demerger, which join the Section 104 holding of the demerged security."""
-    demerger: Demerger
-    quantity: Decimal
-    cost: Money
-
-    @property
-    def date(self) -> date:
-        return self.demerger.date
-
 class TaxCalculator:
     def __init__(self, tr_hist: Transactions, security_data: SecurityData, fx_data: FXData) -> None:
         self._tr_hist = tr_hist
@@ -102,8 +89,7 @@ class TaxCalculator:
         self._disposals: dict[ISIN, list[Disposal]] = defaultdict(list)
         self._holdings: dict[ISIN, Section104] = {}
         self._capital_gains: dict[Year, list[CapitalGain]] = defaultdict(list)
-        self._normalised_orders: dict[ISIN, list[Order]] = defaultdict(list)
-        self._demerger_acquisitions: dict[ISIN, list[DemergerAcquisition]] = defaultdict(list)
+        self._demerged: dict[ISIN, list[Acquisition]] = defaultdict(list)
 
     def capital_gains(self, tax_year: Year | None = None) -> Sequence[CapitalGain]:
         self._calculate_capital_gains()
@@ -208,7 +194,7 @@ class TaxCalculator:
                 weight = holding_value / portfolio_value * 100
 
             table.add_row([
-                self._security_name(isin),
+                self._tr_hist.get_security_name(isin) or self._security_data.get_security_info(isin).name,
                 isin,
                 holding.quantity,
                 holding.cost,
@@ -235,13 +221,14 @@ class TaxCalculator:
         if not config.include_fx_fees:
             orders = self._exclude_unallowable_costs(orders)
 
-        for order in orders:
-            self._normalised_orders[order.isin].append(order)
-
         # Aggregate orders that have the same isin, date and type.
         same_day = self._group_same_day(orders)
 
-        for isin, name in self._securities():
+        # Include securities only received in a demerger, processing them after the parent's holding
+        children = {d.child for d in self._security_data.demergers}
+        securities = {c: self._security_data.get_security_info(c).name for c in children} | dict(self._tr_hist.securities)
+
+        for isin, name in sorted(securities.items(), key=lambda s: s[0] in children):
             logger.debug(f'Calculating capital gains for {name} ({isin})')
 
             # Merge same-day orders by type into acquisitions/disposals
@@ -265,71 +252,8 @@ class TaxCalculator:
             if (order.total.currency != BASE_CURRENCY or order.fees.total.currency != BASE_CURRENCY):
                 raise CaptiqError(f'Orders with a non-GBP total are not supported: {order}')
 
-    def _security_name(self, isin: ISIN) -> str | None:
-        return self._security_data.get_security_name(isin)
-
-    def _securities(self) -> Sequence[tuple[ISIN, str]]:
-        """
-        Securities to calculate capital gains for, including those only received through a demerger. Securities
-        are ordered so that the parent of a demerger is processed before the demerged security.
-        """
-        securities = [(isin, name) for isin, name in self._tr_hist.securities]
-        known = {isin for isin, _ in securities}
-        for demerger in self._security_data.demergers:
-            if demerger.child not in known:
-                securities.append((demerger.child, self._security_name(demerger.child) or ''))
-                known.add(demerger.child)
-
-        parents: dict[ISIN, set[ISIN]] = defaultdict(set)
-        for demerger in self._security_data.demergers:
-            parents[demerger.child].add(demerger.parent)
-
-        def depth(isin: ISIN, seen: frozenset = frozenset()) -> int:
-            if isin in seen:
-                return 0
-            return max((1 + depth(p, seen | {isin}) for p in parents[isin]), default=0)
-
-        return sorted(securities, key=lambda s: depth(s[0]))
-
     def _normalise_orders(self, orders: Sequence[Order]) -> Sequence[Order]:
-        return [o.adjust_quantity(self._security_data.get_splits(o.isin)) for o in orders]
-
-    def _split_factor(self, isin: ISIN, after: date) -> Decimal:
-        """Product of the split ratios for a security after the given date."""
-        ratios = [s.ratio for s in self._security_data.get_splits(isin) if s.date.date() > after]
-        return reduce(operator.mul, ratios, Decimal(1))
-
-    def _process_demerger(self, demerger: Demerger) -> None:
-        """
-        Apply a demerger to the parent's holding: the shares received in the child join the child's Section 104
-        holding, and the parent's base cost is apportioned between both holdings.
-        See: https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg52700
-        """
-        isin = demerger.parent
-
-        # Number of parent shares actually held at the close of the day before the ex-date. Quantities are
-        # normalised for all splits, so express it in shares as they were at the time of the demerger.
-        held = sum((o.quantity if isinstance(o, Acquisition) else -o.quantity
-                    for o in self._normalised_orders[isin] if o.date < demerger.date), Decimal(0))
-        held /= self._split_factor(isin, demerger.date)
-
-        if held <= 0:
-            logger.debug(f'No shares of {isin} held on {demerger.date}, ignoring demerger of {demerger.child}')
-            return
-
-        holding = self._holdings.get(isin)
-        cost = BASE_CURRENCY.zero
-        if holding and holding.quantity > 0:
-            cost = holding.cost * self._security_data.get_cost_apportionment(demerger)
-            holding.cost -= cost
-
-        # Express the number of shares received in the child normalised for any of its subsequent splits
-        quantity = held * demerger.ratio * self._split_factor(demerger.child, demerger.date)
-        self._demerger_acquisitions[demerger.child].append(DemergerAcquisition(demerger, quantity, cost))
-
-        logger.debug(f'Demerger on {demerger.date}: {round(quantity, 6)} shares of '
-                     f'{self._security_name(demerger.child) or demerger.child} received for {round(held, 6)} shares of '
-                     f'{self._security_name(isin) or isin}, with an allocated base cost of {cost.round(2)}')
+        return [o.adjust_quantity(self._security_data.get_security_info(o.isin).splits) for o in orders]
 
     def _exclude_unallowable_costs(self, orders: Sequence[Order]) -> Sequence[Order]:
         new_orders = []
@@ -405,26 +329,19 @@ class TaxCalculator:
         self._disposals[isin] = [o for o in disposals if o not in matched]
 
     def _process_section104_disposals(self, isin: ISIN) -> None:
-        # Demergers take effect at the start of the ex-date, before any orders on that day
+        # Demergers take effect before any orders on the ex-date
         demergers = [d for d in self._security_data.demergers if d.parent == isin]
-        events = sorted(
-            [(o.date, 1, o) for o in (*self._acquisitions[isin], *self._disposals[isin])] +
-            [(d.date, 0, d) for d in demergers] +
-            [(a.date, 0, a) for a in self._demerger_acquisitions[isin]],
-            key=lambda event: (event[0], event[1])
+        security_orders = sorted(
+            [*demergers, *self._demerged[isin], *self._acquisitions[isin], *self._disposals[isin]],
+            key=lambda order: (order.date, not isinstance(order, Demerger))
         )
 
-        for _, _, order in events:
+        for order in security_orders:
             holding = self._holdings.get(isin)
 
             if isinstance(order, Demerger):
-                self._process_demerger(order)
-
-            elif isinstance(order, DemergerAcquisition):
                 if holding:
-                    holding.increase(order.date, order.quantity, order.cost)
-                else:
-                    self._holdings[isin] = Section104(order.date, order.quantity, order.cost)
+                    self._process_demerger(order, holding)
 
             elif isinstance(order, Acquisition):
                 if holding:
@@ -434,7 +351,7 @@ class TaxCalculator:
 
             elif isinstance(order, Disposal):
                 if not holding:
-                    raise_or_warn(IncompleteRecordsError(isin, self._security_name(isin) or '?'))
+                    raise_or_warn(IncompleteRecordsError(isin, self._tr_hist.get_security_name(isin) or '?'))
                     logger.warning(f'Not calculating holding for {isin}')
                     break
 
@@ -442,7 +359,7 @@ class TaxCalculator:
                 holding.decrease(order.date, order.quantity, allowable_cost)
 
                 if holding.quantity < 0.0:
-                    raise_or_warn(IncompleteRecordsError(isin, self._security_name(isin) or '?'))
+                    raise_or_warn(IncompleteRecordsError(isin, self._tr_hist.get_security_name(isin) or '?'))
                     logger.warning(f'Not calculating holding for {isin}')
                     del self._holdings[isin]
                     break
@@ -451,6 +368,20 @@ class TaxCalculator:
                     del self._holdings[isin]
 
                 self._capital_gains[order.tax_year()].append(CapitalGain(order, allowable_cost + order.fees.total))
+
+    def _process_demerger(self, demerger: Demerger, holding: Section104) -> None:
+        """Move part of the parent's base cost to the shares received in the child (see HMRC CG52700)."""
+        cost = holding.cost * self._security_data.get_cost_apportionment(demerger)
+        holding.cost -= cost
+
+        # Quantities are normalised for later splits, so undo the parent's and apply the child's
+        splits = lambda isin: math.prod(s.ratio for s in self._security_data.get_security_info(isin).splits if s.date.date() > demerger.date)
+        quantity = holding.quantity * demerger.ratio * splits(demerger.child) / splits(demerger.parent)
+
+        timestamp = datetime.combine(demerger.date, time(), timezone.utc)
+        self._demerged[demerger.child].append(Acquisition(timestamp, cost, isin=demerger.child, quantity=quantity))
+        logger.debug(f'Demerger on {demerger.date}: {quantity:.6f} shares of {demerger.child} received for '
+                     f'{holding.quantity:.6f} shares of {demerger.parent}, with an allocated base cost of {cost.round(2)}')
 
     def _get_holding_value(self, isin: ISIN, holding: Section104) -> Money | None:
         if price := self._security_data.get_security_price(isin):

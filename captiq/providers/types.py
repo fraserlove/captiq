@@ -33,22 +33,7 @@ class SecurityInfo(YAMLObject):
 
 @dataclass(frozen=True)
 class Demerger:
-    '''
-    A demerger (spin-off) where holders of the parent security receive shares in the child security.
-
-    date: ex-date, i.e. shares of the parent held at the close of the previous day are entitled to the distribution.
-    ratio: number of child shares received for each parent share held.
-    cost_apportionment: fraction of the parent's base cost allocated to the child shares. If not given, it is
-        calculated from the market values of both securities on the first day of dealing after the demerger.
-    '''
     parent: str
     child: str
-    date: date
-    ratio: Decimal
-    parent_name: str = ''
-    child_name: str = ''
-    cost_apportionment: Decimal | None = None
-
-    @property
-    def key(self) -> str:
-        return f'{self.parent}>{self.child}@{self.date.isoformat()}'
+    date: date      # ex-date
+    ratio: Decimal  # child shares received per parent share

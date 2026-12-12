@@ -1,20 +1,8 @@
-# Known demergers (spin-offs), used to automatically create the holding of the demerged (child) shares and to
-# apportion the base cost of the original (parent) shares between the two holdings.
-#
-# Fields:
-#   parent / child:      ISINs of the original and the demerged security.
-#   date:                ex-date of the distribution. Parent shares held at the close of the previous day receive
-#                        shares in the child.
-#   ratio:               'child:parent', e.g. '1:5' means one child share is received for every five parent shares.
-#   cost_apportionment:  (optional) fraction of the parent's base cost allocated to the child shares. When omitted,
-#                        it is calculated from the closing prices of both securities on the first day of dealing
-#                        after the demerger, as described in HMRC's Capital Gains Manual (CG52700).
-#
-# Additional demergers can be added in a user demergers file (see `captiq --help`), using the same format.
+# Known demergers (spin-offs). Holders of the parent on the day before the ex-date receive `ratio` child shares per
+# parent share, and the parent's base cost is apportioned using the closing prices of both securities on the first
+# day of dealing (see https://www.gov.uk/hmrc-internal-manuals/capital-gains-manual/cg52700).
 
-- parent: US4592001014
-  parent_name: International Business Machines
-  child: US50155Q1004
-  child_name: Kyndryl Holdings
+- parent: US4592001014 # IBM
+  child: US50155Q1004  # Kyndryl
   date: 2021-11-04
-  ratio: '1:5'
+  ratio: 0.2
