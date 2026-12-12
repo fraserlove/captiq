@@ -1,4 +1,3 @@
-import math
 from collections import defaultdict, namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -6,6 +5,7 @@ from datetime import timedelta, date
 from decimal import Decimal
 from dataclasses import dataclass
 from typing import TypeAlias
+import math
 
 from moneyed import Money
 
