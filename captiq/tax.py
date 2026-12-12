@@ -139,8 +139,8 @@ class TaxCalculator:
         cgs = self.capital_gains(tax_year)
         zero = BASE_CURRENCY.zero
         # Round to whole pounds in the taxpayer's favour: down for proceeds and gains, up for costs and losses
-        down = lambda m: Money(math.floor(m.amount), m.currency)
-        up = lambda m: Money(math.ceil(m.amount), m.currency)
+        down = lambda m: str(math.floor(m.amount))
+        up = lambda m: str(math.ceil(m.amount))
         boxes = [
             ('23', 'Number of disposals', str(len({(cg.disposal.date, cg.disposal.isin) for cg in cgs}))),
             ('24', 'Disposal proceeds', down(sum((cg.disposal.gross_proceeds for cg in cgs), zero))),
