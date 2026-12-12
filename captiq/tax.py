@@ -1,7 +1,7 @@
 from collections import defaultdict, namedtuple
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
-from datetime import timedelta, date
+from datetime import timedelta, date, datetime, time, timezone
 from decimal import Decimal
 from dataclasses import dataclass
 from typing import TypeAlias
@@ -14,6 +14,7 @@ from captiq import BASE_CURRENCY
 from captiq.exceptions import AmbiguousTickerError, IncompleteRecordsError, CaptiqError
 from captiq.providers.security import SecurityData
 from captiq.providers.fx import FXData
+from captiq.providers.types import Demerger
 from captiq.table import Field, Format, Table
 from captiq.transaction import Acquisition, Disposal, Order
 from captiq.trhistory import Transactions
@@ -88,6 +89,8 @@ class TaxCalculator:
         self._disposals: dict[ISIN, list[Disposal]] = defaultdict(list)
         self._holdings: dict[ISIN, Section104] = {}
         self._capital_gains: dict[Year, list[CapitalGain]] = defaultdict(list)
+        self._demerged: dict[ISIN, list[Acquisition]] = defaultdict(list)
+        self._orders: Sequence[Order] = []
 
     def capital_gains(self, tax_year: Year | None = None) -> Sequence[CapitalGain]:
         self._calculate_capital_gains()
@@ -192,7 +195,7 @@ class TaxCalculator:
                 weight = holding_value / portfolio_value * 100
 
             table.add_row([
-                self._tr_hist.get_security_name(isin),
+                self._tr_hist.get_security_name(isin) or self._security_data.get_security_info(isin).name,
                 isin,
                 holding.quantity,
                 holding.cost,
@@ -218,11 +221,16 @@ class TaxCalculator:
         orders = self._normalise_orders(self._tr_hist.orders)
         if not config.include_fx_fees:
             orders = self._exclude_unallowable_costs(orders)
+        self._orders = orders
 
         # Aggregate orders that have the same isin, date and type.
         same_day = self._group_same_day(orders)
 
-        for isin, name in self._tr_hist.securities:
+        # Include securities only received in a demerger, processing them after the parent's holding
+        children = {d.child for d in self._security_data.demergers}
+        securities = {c: self._security_data.get_security_info(c).name for c in children} | dict(self._tr_hist.securities)
+
+        for isin, name in sorted(securities.items(), key=lambda s: s[0] in children):
             logger.debug(f'Calculating capital gains for {name} ({isin})')
 
             # Merge same-day orders by type into acquisitions/disposals
@@ -323,15 +331,20 @@ class TaxCalculator:
         self._disposals[isin] = [o for o in disposals if o not in matched]
 
     def _process_section104_disposals(self, isin: ISIN) -> None:
+        # Demergers take effect before any orders on the ex-date
+        demergers = [d for d in self._security_data.demergers if d.parent == isin]
         security_orders = sorted(
-            [*self._acquisitions[isin], *self._disposals[isin]],
-            key=lambda order: order.date
+            [*demergers, *self._demerged[isin], *self._acquisitions[isin], *self._disposals[isin]],
+            key=lambda order: (order.date, not isinstance(order, Demerger))
         )
 
         for order in security_orders:
             holding = self._holdings.get(isin)
 
-            if isinstance(order, Acquisition):
+            if isinstance(order, Demerger):
+                self._process_demerger(order, holding)
+
+            elif isinstance(order, Acquisition):
                 if holding:
                     holding.increase(order.date, order.quantity, order.total)
                 else:
@@ -356,6 +369,28 @@ class TaxCalculator:
                     del self._holdings[isin]
 
                 self._capital_gains[order.tax_year()].append(CapitalGain(order, allowable_cost + order.fees.total))
+
+    def _process_demerger(self, demerger: Demerger, holding: Section104 | None) -> None:
+        """Move part of the parent's base cost to the shares received in the child (see HMRC CG52700)."""
+        # Child shares are received for all parent shares held, including any matched under the bed & b. rule
+        held = sum(o.quantity if isinstance(o, Acquisition) else -o.quantity
+                   for o in self._orders if o.isin == demerger.parent and o.date < demerger.date)
+        if held <= 0:
+            return
+
+        cost = BASE_CURRENCY.zero
+        if holding:
+            cost = holding.cost * self._security_data.get_cost_apportionment(demerger)
+            holding.cost -= cost
+
+        # Quantities are normalised for later splits, so undo the parent's and apply the child's
+        splits = lambda isin: math.prod(s.ratio for s in self._security_data.get_security_info(isin).splits if s.date.date() > demerger.date)
+        quantity = held * demerger.ratio * splits(demerger.child) / splits(demerger.parent)
+
+        timestamp = datetime.combine(demerger.date, time(), timezone.utc)
+        self._demerged[demerger.child].append(Acquisition(timestamp, cost, isin=demerger.child, quantity=quantity))
+        logger.debug(f'Demerger on {demerger.date}: {quantity:.6f} shares of {demerger.child} received for '
+                     f'{held:.6f} shares of {demerger.parent}, with an allocated base cost of {cost.round(2)}')
 
     def _get_holding_value(self, isin: ISIN, holding: Section104) -> Money | None:
         if price := self._security_data.get_security_price(isin):

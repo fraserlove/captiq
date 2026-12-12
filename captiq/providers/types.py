@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from dateutil.parser import parse
 from decimal import Decimal
 from yaml import YAMLObject
@@ -30,3 +30,10 @@ class SecurityInfo(YAMLObject):
     splits: Sequence[Split] = field(default_factory=list)
     last_updated: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     yaml_tag = '!security'
+
+@dataclass(frozen=True)
+class Demerger:
+    parent: str
+    child: str
+    date: date      # ex-date
+    ratio: Decimal  # child shares received per parent share
