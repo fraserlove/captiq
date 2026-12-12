@@ -5,6 +5,7 @@ from datetime import timedelta, date
 from decimal import Decimal
 from dataclasses import dataclass
 from typing import TypeAlias
+import math
 
 from moneyed import Money
 
@@ -132,6 +133,24 @@ class TaxCalculator:
                 cg.gain,
             ])
 
+        return table
+
+    def get_sa108_table(self, tax_year: Year) -> Table:
+        cgs = self.capital_gains(tax_year)
+        zero = BASE_CURRENCY.zero
+        # Round to whole pounds in the taxpayer's favour: down for proceeds and gains, up for costs and losses
+        down = lambda m: str(math.floor(m.amount))
+        up = lambda m: str(math.ceil(m.amount))
+        boxes = [
+            ('23', 'Number of disposals', str(len({(cg.disposal.date, cg.disposal.isin) for cg in cgs}))),
+            ('24', 'Disposal proceeds', down(sum((cg.disposal.gross_proceeds for cg in cgs), zero))),
+            ('25', 'Allowable costs (including purchase price)', up(sum((cg.cost for cg in cgs), zero))),
+            ('26', 'Gains in the year, before losses', down(sum((cg.gain for cg in cgs if cg.gain > zero), zero))),
+            ('27', 'Losses in the year', up(abs(sum((cg.gain for cg in cgs if cg.gain < zero), zero)))),
+        ]
+        table = Table([Field('SA108 Box'), Field('Description'), Field('Value', Format.MONEY)])
+        for box in boxes:
+            table.add_row(list(box))
         return table
 
     def get_holdings_table(self, ticker_filter: Ticker | None = None, show_gain: bool = False) -> Table:
